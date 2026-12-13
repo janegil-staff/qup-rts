@@ -1,0 +1,12 @@
+node_modules
+client/assets
+assets
+core/test
+server/test
+.git
+.github
+.env
+*.log
+deploy
+client/test
+dist

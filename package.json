@@ -12,7 +12,8 @@
   "scripts": {
     "start": "node server/src/index.js",
     "dev": "node --watch server/src/index.js",
-    "test": "node --test \"core/test/*.test.js\" \"server/test/*.test.js\""
+    "test": "node --test \"core/test/*.test.js\" \"server/test/*.test.js\" \"client/test/*.test.js\"",
+    "build:static": "node scripts/build-static.mjs"
   },
   "dependencies": {
     "express": "^4.22.3",

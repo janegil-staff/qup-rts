@@ -4,6 +4,8 @@ import * as core from "@rts/core";
 import { Session } from "./session.js";
 import { loadAssets } from "./render/assets.js";
 import { Renderer } from "./render/renderer.js";
+import { LocalNetwork } from "./local-net.js";
+import { Bot } from "./bot.js";
 
 const [, assets] = await Promise.all([init(), loadAssets("./assets")]);
 let renderer = null;
@@ -21,6 +23,17 @@ function localStorageSet(k, v) {
 }
 
 // ---------- lobby ----------
+/** Is the game server here? On static hosting (e.g. Vercel) it isn't. */
+async function hasServer() {
+  if (document.querySelector('meta[name="qup-mode"]')?.content === "static") return false;
+  try {
+    const res = await fetch("/api/rooms", { cache: "no-store" });
+    return res.ok && (res.headers.get("content-type") ?? "").includes("json");
+  } catch {
+    return false;
+  }
+}
+
 async function refreshRooms() {
   try {
     const { rooms } = await (await fetch("/api/rooms")).json();
@@ -41,8 +54,15 @@ async function refreshRooms() {
     $("rooms").innerHTML = `<li class="muted">Server unreachable</li>`;
   }
 }
-refreshRooms();
-const roomTimer = setInterval(refreshRooms, 3000);
+
+let roomTimer = null;
+if (await hasServer()) {
+  $("online").classList.remove("hidden");
+  refreshRooms();
+  roomTimer = setInterval(refreshRooms, 3000);
+} else {
+  $("offlineNote").classList.remove("hidden");
+}
 
 $("create").onclick = async () => {
   const res = await fetch("/api/rooms", { method: "POST", headers: { "content-type": "application/json" }, body: "{}" });
@@ -50,9 +70,12 @@ $("create").onclick = async () => {
   connect(code);
 };
 $("join").onclick = () => connect($("code").value.trim().toUpperCase());
+$("playBot").onclick = () => playBot($("difficulty").value);
 
 // ---------- session ----------
 let session = null;
+let botPlayer = null; // { session, bot } when playing vs the bot
+let opponentLabel = "";
 
 function connect(code) {
   if (!code || session) return;
@@ -61,6 +84,22 @@ function connect(code) {
   const ws = new WebSocket(`${proto}://${location.host}/ws`);
   session = new Session({ ts, core, ws, room: code, name: nameInput.value, onEvent });
   $("lobbyStatus").textContent = `Connecting to ${code}…`;
+}
+
+/** Start a match against the bot, with no server: both sessions talk over an in-page network. */
+function playBot(difficulty) {
+  if (session) return;
+  localStorageSet("rts:name", nameInput.value);
+  const net = new LocalNetwork({ latencyMs: 30, jitterMs: 20 });
+  const [mine, theirs] = net.endpoints();
+  opponentLabel = `Bot (${difficulty})`;
+  session = new Session({ ts, core, ws: mine, room: "LOCAL", name: nameInput.value || "You", onEvent });
+  const botSession = new Session({ ts, core, ws: theirs, room: "LOCAL", name: opponentLabel, onEvent: botEvent });
+  botPlayer = { session: botSession, bot: new Bot(botSession, { core, ts, difficulty }) };
+}
+
+function botEvent(type, data) {
+  if (type === "desync") onEvent("desync", data);
 }
 
 function onEvent(type, data) {
@@ -193,6 +232,10 @@ function loop(now) {
   acc += Math.min(now - last, 1000);
   last = now;
   while (acc >= frameMs) {
+    if (botPlayer) {
+      botPlayer.bot.think();
+      botPlayer.session.frame();
+    }
     if (session.frame() > 0 && session.state === "playing") $("status").textContent = "";
     acc -= frameMs;
   }

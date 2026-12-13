@@ -5,3 +5,6 @@ node_modules/
 
 # Tiny Swords sprites: copy with scripts/copy-assets.sh (not redistributed in this repo)
 client/assets/
+assets/
+dist/
+.vercel/

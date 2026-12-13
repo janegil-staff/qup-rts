@@ -7,16 +7,18 @@
 
 A 1v1 browser real-time strategy game with **deterministic lockstep networking**. Both players run the full simulation locally and only send each other their *commands*. The simulation uses [`tickstep-wasm`](https://www.npmjs.com/package/tickstep-wasm) (Rust compiled to WebAssembly) for fixed-point math, the seeded RNG, state hashing and tick scheduling, so both clients stay bit-identical. Desyncs are detected within 10 ticks.
 
-## Run it
+## Play it
+
+**Play vs bot** runs entirely in your browser: the bot gets its own lockstep session and talks to yours over an in-page network with simulated lag, so the match goes through exactly the same `Lockstep`, input delay and desync checks as an online game. No server is needed.
+
+**Online 1v1** needs the Node server (rooms + WebSocket relay).
 
 ```bash
 npm install
 bash scripts/copy-assets.sh "/path/to/Tiny Swords (Free Pack)"   # sprites, see below
-npm start            # http://localhost:3000
-npm test             # core + server + full headless match over WebSockets
+npm start            # http://localhost:3000: vs bot, or online in two windows
+npm test             # core, server, bot matches, full headless match over WebSockets
 ```
-
-Open two browser windows: create a game in one, join it from the other.
 
 ![Full match view](docs/screenshot.png)
 
@@ -44,6 +46,21 @@ Rendering lives in `client/render/` and only **reads** game state. Animation, fa
 - Every 10 ticks each client sends a 64-bit **state hash**. A mismatch ends the match with "Desync at tick N".
 - Commands come from the network, so `core` **validates everything** (ownership, gold, queue size, ids, coordinates). Invalid commands are ignored the same way on every client.
 
+### How Qup RTS uses tickstep
+
+| tickstep-wasm | Used for | Where |
+|---|---|---|
+| `Lockstep` | input buffer, 4-tick input delay, waiting for the other player, hash comparison | `client/session.js` |
+| `Rng` | all randomness in the simulation (spawn spread) | `core/src/game.js` |
+| `StateHasher` | 64-bit state hash every 10 ticks for desync detection | `hashGame` in `core/src/game.js` |
+| `vecMoveTowardMany` | every unit's movement in one call per tick | `step` in `core/src/game.js` |
+| `vecWithin` | exact attack-range checks (no square root, no rounding) | `inReach` in `core/src/game.js` |
+| `vecFromAngle`, `fxPi` | units spawn on an arc in front of their castle | `step` in `core/src/game.js` |
+| `fxFromInt`, `fxFromRatio`, `fxMul` | fixed-point positions, speeds and distances | everywhere in `core/` |
+| `fxToNumber` | converting to floats for drawing only | `client/render/` |
+
+Each tick, units first all decide (target, attack) from the same positions, then all move together in a single `vecMoveTowardMany` call. That keeps movement independent of processing order. The whole simulation takes about 0.3 ms per tick with 80 units fighting, against a 50 ms budget at 20 ticks/s.
+
 ### Determinism rules in `core/`
 
 - Positions are raw fixed-point `BigInt`s. Floats are used only for drawing.
@@ -60,11 +77,14 @@ server/     Express + ws relay
   src/routes/        route definitions only
   src/controllers/   roomsController (REST), matchController (WebSocket relay)
   src/lib/rooms.js   in-memory room store
-client/     static browser client (served by the server)
+client/     static browser client (served by the server, or built to dist/)
   session.js         lockstep session, DOM-free (also used by the Node e2e test)
+  local-net.js       in-page stand-in for the relay server (vs bot, static hosting)
+  bot.js             computer opponent: trains, defends, attacks in growing waves
   main.js            lobby, input, game loop
   render/            sprite definitions, asset loader, renderer
 scripts/copy-assets.sh  copy the Tiny Swords sprites into client/assets
+scripts/build-static.mjs  build dist/ for static hosting
 ```
 
 ## REST + WebSocket API
@@ -76,7 +96,18 @@ scripts/copy-assets.sh  copy the Tiny Swords sprites into client/assets
 | `GET /api/rooms/:code` | room info |
 | `WS /ws` | `join` → `joined`, `lobby`, `start {seed, inputDelay, tickRate}` · `input {tick, cmds}` · `hash {tick, hash}` · `left` |
 
-## Deploying on Railway (easiest)
+## Deploying the static version (Vercel)
+
+The "Play vs bot" mode needs no server, so the game can be hosted as a static site. The build includes your local sprites, and you deploy it from your own machine, so the sprites never go into git.
+
+```bash
+npm run build:static            # -> dist/ (page, core, tickstep WASM, sprites)
+npx vercel deploy dist --prod   # first time: log in and accept the defaults
+```
+
+The static build hides the online lobby automatically.
+
+## Deploying on Railway (online 1v1)
 
 Railway runs the `Dockerfile` straight from this repo and supports WebSockets. The sprites aren't in this repo, so the server can download them at startup from a **private** repo of your own:
 

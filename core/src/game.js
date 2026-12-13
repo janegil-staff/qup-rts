@@ -2,6 +2,13 @@
 // Deterministic RTS simulation. Everything that affects game state uses
 // integers or raw fixed-point BigInts from tickstep-wasm, never floats,
 // and entities are always processed in ascending id order.
+//
+// tickstep-wasm features used here:
+//   Rng                 all randomness (spawn spread)
+//   vecFromAngle        spawn positions on an arc in front of the castle
+//   vecWithin           exact attack-range checks (no square root)
+//   vecMoveTowardMany   every unit's movement in one call per tick
+//   StateHasher         per-tick desync hash (hashGame)
 import {
   AGGRO_RANGE,
   CASTLE,
@@ -19,7 +26,6 @@ import {
   UNITS,
 } from "./constants.js";
 
-const FRAC = 16n;
 const sq = (v) => v * v;
 
 /**
@@ -53,6 +59,7 @@ export function createGame(ts, { seed, playerCount = 2 }) {
       unitR: F(UNIT_RADIUS),
       sep2: sq(F(UNIT_RADIUS * 2)),
       push: ts.fxFromRatio(1, 2),
+      pi: ts.fxPi(),
       mapW: F(MAP_W),
       mapH: F(MAP_H),
     },
@@ -136,29 +143,11 @@ export function applyCommand(game, player, cmd) {
   }
 }
 
-/** Move e toward (tx, ty) by at most `speed`. Returns true on arrival. */
-function moveToward(game, e, tx, ty, speed) {
-  const { ts } = game;
-  const dx = tx - e.x;
-  const dy = ty - e.y;
-  const d2 = sq(dx) + sq(dy);
-  if (d2 <= sq(speed)) {
-    e.x = tx;
-    e.y = ty;
-    return true;
-  }
-  const dist = ts.fxSqrt((d2 >> FRAC)); // (dx²+dy²) in fixed point
-  const k = ts.fxDiv(speed, dist);
-  e.x += ts.fxMul(dx, k);
-  e.y += ts.fxMul(dy, k);
-  return false;
-}
-
 const radiusOf = (game, e) => (e.kind === "castle" ? game.consts.castleR : game.consts.unitR);
 
 function inReach(game, e, t) {
   const reach = game.stats[e.kind].reach + radiusOf(game, t);
-  return sq(t.x - e.x) + sq(t.y - e.y) <= sq(reach);
+  return game.ts.vecWithin(e.x, e.y, t.x, t.y, reach);
 }
 
 function nearestEnemy(game, e) {
@@ -199,15 +188,20 @@ export function step(game, commands) {
       pl.queue.shift();
       const castle = byId(game, pl.castleId);
       if (castle) {
-        const dir = p === 0 ? 1n : -1n;
-        const x = castle.x + dir * ts.fxFromInt(60 + game.rng.rangeInt(0, 20));
-        const y = castle.y + ts.fxFromInt(game.rng.rangeInt(-40, 40));
-        spawn(game, p, job.kind, x, y, game.stats[job.kind].hp);
+        // on an arc in front of the castle, facing the enemy (+-0.6 rad)
+        const facing = p === 0 ? 0n : game.consts.pi;
+        const angle = facing + ts.fxFromRatio(game.rng.rangeInt(-60, 60), 100);
+        const [dx, dy] = ts.vecFromAngle(angle);
+        const dist = ts.fxFromInt(75 + game.rng.rangeInt(0, 15));
+        spawn(game, p, job.kind, castle.x + ts.fxMul(dx, dist), castle.y + ts.fxMul(dy, dist), game.stats[job.kind].hp);
       }
     }
   });
 
-  // 3. units: targeting, movement, attacks (ascending id order)
+  // 3a. units decide: targeting and attacks (ascending id order).
+  //     Movement is only collected here, so every unit decides from the
+  //     same positions no matter its id.
+  const movers = [];
   for (const e of game.entities) {
     if (e.kind === "castle" || e.hp <= 0) continue;
     const s = game.stats[e.kind];
@@ -232,11 +226,31 @@ export function step(game, commands) {
           e.cooldown = s.cooldown;
         }
       } else {
-        moveToward(game, e, target.x, target.y, s.speed);
+        movers.push({ e, tx: target.x, ty: target.y, step: s.speed });
       }
     } else if (e.order?.type === "move") {
-      if (moveToward(game, e, e.order.x, e.order.y, s.speed)) e.order = null;
+      movers.push({ e, tx: e.order.x, ty: e.order.y, step: s.speed, order: true });
     }
+  }
+
+  // 3b. everyone moves at once: one WASM call for all units
+  if (movers.length) {
+    const pos = new BigInt64Array(movers.length * 2);
+    const tgt = new BigInt64Array(movers.length * 2);
+    const steps = new BigInt64Array(movers.length);
+    movers.forEach((m, i) => {
+      pos[2 * i] = m.e.x;
+      pos[2 * i + 1] = m.e.y;
+      tgt[2 * i] = m.tx;
+      tgt[2 * i + 1] = m.ty;
+      steps[i] = m.step;
+    });
+    const arrived = ts.vecMoveTowardMany(pos, tgt, steps);
+    movers.forEach((m, i) => {
+      m.e.x = pos[2 * i];
+      m.e.y = pos[2 * i + 1];
+      if (m.order && arrived[i]) m.e.order = null;
+    });
   }
 
   // 4. separation so units don't stack (pairs in id order, fixed push)

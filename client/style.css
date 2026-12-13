@@ -20,3 +20,11 @@ canvas { width: 100%; border: 1px solid #2a2f3b; border-radius: 8px; background:
 .help { font-size: .85rem; }
 #play { position: relative; }
 .banner { position: absolute; inset: 40% 10% auto; text-align: center; font-size: 2rem; font-weight: 700; background: #000c; padding: 24px; border-radius: 12px; }
+.card { background: #12151c; border: 1px solid #222734; border-radius: 10px; padding: 14px 16px; margin: 14px 0; max-width: 560px; }
+.card h2 { margin: 0 0 10px; color: #e6e8ee; }
+h3 { font-size: .9rem; margin: 16px 0 8px; color: #9aa3b2; }
+select { font: inherit; background: #161922; color: inherit; border: 1px solid #2a2f3b; border-radius: 6px; padding: 6px 10px; }
+button.primary { background: #2b4fa8; border-color: #3a62c4; }
+button.primary:hover { background: #335cc0; }
+.small { font-size: .85rem; margin: 10px 0 0; }
+.sub a { color: #7aa7ff; }

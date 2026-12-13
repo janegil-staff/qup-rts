@@ -6,6 +6,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Qup RTS</title>
   <link rel="icon" href="data:," />
+  <!-- "static" in dist/ builds: no game server, so skip the online lobby -->
+  <meta name="qup-mode" content="auto" />
   <script type="importmap">
     { "imports": { "tickstep-wasm": "/vendor/tickstep/tickstep.js", "@rts/core": "/core/index.js" } }
   </script>
@@ -14,15 +16,36 @@
 <body>
   <section id="lobby" class="screen">
     <h1>Qup RTS</h1>
-    <p class="sub">1v1 real-time strategy · deterministic lockstep powered by Rust + WebAssembly</p>
+    <p class="sub">1v1 real-time strategy · deterministic lockstep powered by Rust + WebAssembly ·
+      <a href="https://github.com/janegil-staff/tickstep-rs">tickstep</a> ·
+      <a href="https://github.com/janegil-staff/qup-rts">source</a></p>
     <label>Your name <input id="name" maxlength="24" placeholder="Player" /></label>
-    <div class="row">
-      <button id="create">Create game</button>
-      <input id="code" maxlength="5" placeholder="CODE" />
-      <button id="join">Join</button>
+
+    <div class="card">
+      <h2>Play vs bot</h2>
+      <div class="row">
+        <select id="difficulty">
+          <option value="easy">Easy</option>
+          <option value="normal" selected>Normal</option>
+          <option value="hard">Hard</option>
+        </select>
+        <button id="playBot" class="primary">Play vs bot</button>
+      </div>
+      <p class="muted small">The bot plays through its own lockstep session in your browser, just like an online opponent.</p>
     </div>
-    <h2>Open games</h2>
-    <ul id="rooms"><li class="muted">Loading…</li></ul>
+
+    <div id="online" class="card hidden">
+      <h2>Play online</h2>
+      <div class="row">
+        <button id="create">Create game</button>
+        <input id="code" maxlength="5" placeholder="CODE" />
+        <button id="join">Join</button>
+      </div>
+      <h3>Open games</h3>
+      <ul id="rooms"><li class="muted">Loading…</li></ul>
+    </div>
+    <p id="offlineNote" class="muted small hidden">Online 1v1 needs the game server. Clone the repo and run <code>npm start</code> to play with a friend.</p>
+
     <p id="lobbyStatus" class="muted"></p>
   </section>
 
