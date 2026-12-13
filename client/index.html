@@ -1,0 +1,47 @@
+<!-- client/index.html -->
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Qup RTS</title>
+  <link rel="icon" href="data:," />
+  <script type="importmap">
+    { "imports": { "tickstep-wasm": "/vendor/tickstep/tickstep.js", "@rts/core": "/core/index.js" } }
+  </script>
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <section id="lobby" class="screen">
+    <h1>Qup RTS</h1>
+    <p class="sub">1v1 real-time strategy · deterministic lockstep powered by Rust + WebAssembly</p>
+    <label>Your name <input id="name" maxlength="24" placeholder="Player" /></label>
+    <div class="row">
+      <button id="create">Create game</button>
+      <input id="code" maxlength="5" placeholder="CODE" />
+      <button id="join">Join</button>
+    </div>
+    <h2>Open games</h2>
+    <ul id="rooms"><li class="muted">Loading…</li></ul>
+    <p id="lobbyStatus" class="muted"></p>
+  </section>
+
+  <section id="play" class="screen hidden">
+    <div class="hud">
+      <span>Gold <b id="gold">0</b></span>
+      <span>Units <b id="units">0</b></span>
+      <span>Queue <b id="queue">–</b></span>
+      <button id="trainWarrior" title="Q">Warrior (50)</button>
+      <button id="trainArcher" title="W">Archer (70)</button>
+      <span class="spacer"></span>
+      <span class="muted">tick <b id="tick">0</b></span>
+      <span id="status" class="muted"></span>
+    </div>
+    <canvas id="canvas" width="1600" height="1000"></canvas>
+    <p class="muted help">Drag to select · right-click ground to move, enemy to attack · Q/W train · S stop · A select all</p>
+    <div id="banner" class="banner hidden"></div>
+  </section>
+
+  <script type="module" src="./main.js"></script>
+</body>
+</html>

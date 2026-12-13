@@ -1,0 +1,7 @@
+node_modules/
+.DS_Store
+*.log
+.env
+
+# Tiny Swords sprites: copy with scripts/copy-assets.sh (not redistributed in this repo)
+client/assets/

@@ -1,0 +1,40 @@
+{
+  "name": "qup-rts",
+  "version": "0.1.0",
+  "private": true,
+  "description": "1v1 browser RTS with deterministic lockstep networking: the example game for tickstep (Rust + WASM)",
+  "type": "module",
+  "license": "MIT",
+  "author": "Jan Egil Staff Øvretveit",
+  "engines": {
+    "node": ">=20.6"
+  },
+  "scripts": {
+    "start": "node server/src/index.js",
+    "dev": "node --watch server/src/index.js",
+    "test": "node --test \"core/test/*.test.js\" \"server/test/*.test.js\""
+  },
+  "dependencies": {
+    "express": "^4.22.3",
+    "tickstep-wasm": "^0.3.0",
+    "ws": "^8.23.2"
+  },
+  "keywords": [
+    "rts",
+    "lockstep",
+    "deterministic",
+    "multiplayer",
+    "websocket",
+    "wasm",
+    "tickstep",
+    "game"
+  ],
+  "homepage": "https://github.com/janegil-staff/qup-rts#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/janegil-staff/qup-rts.git"
+  },
+  "bugs": {
+    "url": "https://github.com/janegil-staff/qup-rts/issues"
+  }
+}
